@@ -164,6 +164,11 @@ public class FakeplayerConfig extends PluginConfig {
     private InvseeImplement invseeImplement;
 
     /**
+     * 重启时重新生成假人
+     */
+    private boolean respawnOnRestart;
+
+    /**
      * 真实皮肤
      */
     @Beta
@@ -209,6 +214,7 @@ public class FakeplayerConfig extends PluginConfig {
                                  .filter(c -> !c.isBlank())
                                  .collect(Collectors.toSet());
 
+        this.respawnOnRestart = file.getBoolean("respawn-on-restart", false);
         this.defaultOnlineSkin = file.getBoolean("default-online-skin", false);
         this.defaultFeatures = Arrays.stream(Feature.values())
                                      .collect(Collectors.toMap(Function.identity(), key -> file.getString("default-features." + key.name(), key.getDefaultOption())));
