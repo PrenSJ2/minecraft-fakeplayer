@@ -14,11 +14,15 @@ import io.github.hello09x.fakeplayer.core.listener.FakeplayerLifecycleListener;
 import io.github.hello09x.fakeplayer.core.listener.FakeplayerListener;
 import io.github.hello09x.fakeplayer.core.listener.PlayerListener;
 import io.github.hello09x.fakeplayer.core.manager.FakeplayerAutofishManager;
+import io.github.hello09x.fakeplayer.core.manager.FakeplayerManager;
 import io.github.hello09x.fakeplayer.core.manager.FakeplayerReplenishManager;
 import io.github.hello09x.fakeplayer.core.manager.WildFakeplayerManager;
 import io.github.hello09x.fakeplayer.core.manager.invsee.InvseeManager;
 import io.github.hello09x.fakeplayer.core.placeholder.FakeplayerPlaceholderExpansion;
+import io.github.hello09x.fakeplayer.core.repository.FakeplayerSpawnStateRepository;
 import io.github.hello09x.fakeplayer.core.util.update.UpdateChecker;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import lombok.Getter;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
@@ -82,6 +86,10 @@ public final class Main extends JavaPlugin {
             checkForUpdatesAsync();
         }
 
+        if (injector.getInstance(FakeplayerConfig.class).isRespawnOnRestart()) {
+            restoreSpawnStates();
+        }
+
         getLogger().info("Enabled in %d ms".formatted(System.currentTimeMillis() - loadAt));
     }
 
@@ -112,6 +120,38 @@ public final class Main extends JavaPlugin {
                 getLogger().warning("Error on checking for updates: " + e.getMessage());
             }
         });
+    }
+
+    private void restoreSpawnStates() {
+        var spawnStateRepo = injector.getInstance(FakeplayerSpawnStateRepository.class);
+        var states = spawnStateRepo.loadAll();
+        if (states.isEmpty()) {
+            return;
+        }
+
+        getLogger().info("Found %d saved fake player states, will respawn in 20 ticks".formatted(states.size()));
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            var fakeplayerManager = injector.getInstance(FakeplayerManager.class);
+            for (var state : states) {
+                try {
+                    var world = Bukkit.getWorld(state.world());
+                    if (world == null) {
+                        getLogger().warning("Cannot respawn fake player %s: world '%s' not found".formatted(state.name(), state.world()));
+                        continue;
+                    }
+                    var location = new Location(world, state.x(), state.y(), state.z(), state.yaw(), state.pitch());
+                    fakeplayerManager.spawnAsync(Bukkit.getConsoleSender(), state.name(), location, 0)
+                            .thenAccept(player -> getLogger().info("Respawned fake player: %s".formatted(state.name())))
+                            .exceptionally(ex -> {
+                                getLogger().warning("Failed to respawn fake player %s: %s".formatted(state.name(), ex.getMessage()));
+                                return null;
+                            });
+                } catch (Exception e) {
+                    getLogger().warning("Error respawning fake player %s: %s".formatted(state.name(), e.getMessage()));
+                }
+            }
+            spawnStateRepo.clear();
+        }, 20);
     }
 
     @Override

@@ -288,6 +288,16 @@ default-features:
   wolverine: false
 
 
+# 服务器重启时是否重新生成假人
+# 如果启用, 假人会在服务器关闭前保存位置, 重启后自动重新生成
+# 重新生成的假人不会保留动作(攻击/挖掘/使用等), 需要手动重新设置
+# Define whether to respawn fake players after server restart
+# If enabled, fake player positions are saved on shutdown and restored on startup
+# Respawned players will be idle - actions must be reassigned manually
+# Default: false
+respawn-on-restart: false
+
+
 # 检测更新
 # 仅仅是检测, 并不会帮你下载
 check-for-updates: true

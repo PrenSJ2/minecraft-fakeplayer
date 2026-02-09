@@ -15,6 +15,8 @@ import io.github.hello09x.fakeplayer.core.entity.Fakeplayer;
 import io.github.hello09x.fakeplayer.core.entity.SpawnOption;
 import io.github.hello09x.fakeplayer.core.manager.feature.FakeplayerFeatureManager;
 import io.github.hello09x.fakeplayer.core.manager.naming.NameManager;
+import io.github.hello09x.fakeplayer.core.repository.FakeplayerSpawnStateRepository;
+import io.github.hello09x.fakeplayer.core.repository.model.FakeplayerSpawnState;
 import io.github.hello09x.fakeplayer.core.repository.model.Feature;
 import io.github.hello09x.fakeplayer.core.util.AddressUtils;
 import io.github.hello09x.fakeplayer.core.util.Commands;
@@ -55,15 +57,17 @@ public class FakeplayerManager {
     private final FakeplayerFeatureManager featureManager;
     private final NMSBridge nms;
     private final FakeplayerConfig config;
+    private final FakeplayerSpawnStateRepository spawnStateRepository;
     private final ScheduledExecutorService lagMonitor;
 
     @Inject
-    public FakeplayerManager(NameManager nameManager, FakeplayerList playerList, FakeplayerFeatureManager featureManager, NMSBridge nms, FakeplayerConfig config) {
+    public FakeplayerManager(NameManager nameManager, FakeplayerList playerList, FakeplayerFeatureManager featureManager, NMSBridge nms, FakeplayerConfig config, FakeplayerSpawnStateRepository spawnStateRepository) {
         this.nameManager = nameManager;
         this.playerList = playerList;
         this.featureManager = featureManager;
         this.nms = nms;
         this.config = config;
+        this.spawnStateRepository = spawnStateRepository;
 
         this.lagMonitor = Executors.newSingleThreadScheduledExecutor();
         this.lagMonitor.scheduleWithFixedDelay(() -> {
@@ -486,6 +490,28 @@ public class FakeplayerManager {
     }
 
     public void onDisable() {
+        if (config.isRespawnOnRestart()) {
+            Exceptions.suppress(Main.getInstance(), () -> {
+                var states = this.playerList.getAll().stream().map(fp -> {
+                    var player = fp.getPlayer();
+                    var loc = player.getLocation();
+                    return new FakeplayerSpawnState(
+                            fp.getName(),
+                            fp.getCreator().getName(),
+                            loc.getWorld().getName(),
+                            loc.getX(),
+                            loc.getY(),
+                            loc.getZ(),
+                            loc.getYaw(),
+                            loc.getPitch()
+                    );
+                }).toList();
+                spawnStateRepository.saveAll(states);
+                log.info("Saved %d fake player spawn states for restart".formatted(states.size()));
+            });
+        } else {
+            Exceptions.suppress(Main.getInstance(), spawnStateRepository::clear);
+        }
         Exceptions.suppress(Main.getInstance(), () -> this.removeAll("Plugin disabled"));
         Exceptions.suppress(Main.getInstance(), this.lagMonitor::shutdownNow);
     }
